@@ -1,0 +1,73 @@
+{
+  "name": "pipelines_dpe_dvf",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pipelines",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w1a2b3c4-d001-4f00-8000-000000000001",
+      "name": "WebhookPipelines",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "hermes-pipelines"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $json.body ?? {};\nconst p = b.pipeline;\nconst input = b.input ?? {};\nconst allowed = ['extract_address', 'enrich_dpe', 'score_dvf'];\nif (!p || !allowed.includes(p)) {\n  return [{ json: { ok: false, error: 'invalid_pipeline', allowed, received: p ?? null } }];\n}\nreturn [{ json: { ok: true, pipeline: p, input, note: 'Remplacez ce stub par vos nœuds HTTP (géocodage, DPE, DVF web).' } }];"
+      },
+      "id": "c1a2b3c4-d001-4f00-8000-000000000002",
+      "name": "RoutePipeline",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [280, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "r1a2b3c4-d001-4f00-8000-000000000003",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [540, 0]
+    }
+  ],
+  "connections": {
+    "WebhookPipelines": {
+      "main": [
+        [
+          {
+            "node": "RoutePipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RoutePipeline": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

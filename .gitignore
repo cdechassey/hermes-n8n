@@ -1,0 +1,4 @@
+.env
+# Données runtime Hermes (générées par reset-hermes + apply-mcp) — jamais de secrets
+data/hermes/
+*.log

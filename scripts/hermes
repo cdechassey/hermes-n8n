@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Hermes Agent via image Docker (même config que le service `hermes`).
+# Ex. :  ./scripts/hermes version
+#         ./scripts/hermes    (TTY : session interactive si l’image l’ouvre)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+declare -a tty=(--rm)
+if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
+  tty=(-T --rm)
+else
+  tty=(-it --rm)
+fi
+# Remplace la commande du service (gateway run) par les args passés au binaire hermes
+exec docker compose run "${tty[@]}" hermes "$@"

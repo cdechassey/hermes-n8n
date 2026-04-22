@@ -1,0 +1,31 @@
+# Hermes (copie vers data/hermes/config.yaml — voir ./scripts/reset-hermes.sh)
+# Doc: https://hermes-agent.nousresearch.com/docs/user-guide/configuration
+#
+# Outils MCP Hermes: préfixe mcp_<serveur>_<outil> (tirets → underscores)
+# Ex. serveurs datagouv, n8n_mcp
+
+model:
+  default: "kimi-k2.5:cloud"
+  provider: "ollama-cloud"
+  # Clé: OLLAMA_API_KEY https://ollama.com/settings
+  # Autres: OPENROUTER_API_KEY, ANTHROPIC_API_KEY, etc.
+
+# Bloc géré par ./scripts/apply-hermes-mcp-servers.sh (ne pas éditer à la main entre marqueurs)
+# @hermes-mcp-managed begin
+mcp_servers:
+  datagouv:
+    url: "https://mcp.data.gouv.fr/mcp"
+    connect_timeout: 60
+    timeout: 120
+    tools:
+      prompts: false
+  n8n_mcp:
+    url: "http://n8n:5678/mcp-server/http"
+    connect_timeout: 30
+    timeout: 120
+    tools:
+      prompts: false
+      resources: false
+    headers:
+      Authorization: "Bearer place_holder_run_apply_script"
+# @hermes-mcp-managed end

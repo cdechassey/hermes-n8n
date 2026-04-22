@@ -1,0 +1,114 @@
+services:
+  n8n:
+    image: n8nio/n8n:2.13.0
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    environment:
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: ${N8N_PORT:-5678}
+      N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
+      WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
+      # Même défaut qu’avant le passage Hermes : le volume n8n_data mémorise la clé au 1er démarrage
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-openclaw-local-dev-rotate-this-n8n-key-ok}
+      N8N_USER_MANAGEMENT_DISABLED: ${N8N_USER_MANAGEMENT_DISABLED:-true}
+      # MCP : activer l’accès MCP par workflow dans l’éditeur ; sans ça → « workflow without permissions »
+      TZ: ${HERMES_TZ:-UTC}
+      # Dev : après création via MCP `create_workflow_from_code`, publie comme le bouton UI (voir volumes ./docker/n8n/patches/2.13.0)
+      N8N_MCP_AUTO_PUBLISH_ON_CREATE: ${N8N_MCP_AUTO_PUBLISH_ON_CREATE:-true}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      # Exports Git → `n8n import:workflow` (voir ./scripts/import-n8n-workflows.sh)
+      - ./n8n/workflows:/import-workflows:ro
+      # Surcharges JS pour cette version d’image uniquement — auto-publish MCP (désactiver : retirer ces lignes ou passer N8N_MCP_AUTO_PUBLISH_ON_CREATE=false)
+      - ./docker/n8n/patches/2.13.0/create-workflow-from-code.tool.js:/usr/local/lib/node_modules/n8n/dist/modules/mcp/tools/workflow-builder/create-workflow-from-code.tool.js:ro
+      - ./docker/n8n/patches/2.13.0/mcp.service.js:/usr/local/lib/node_modules/n8n/dist/modules/mcp/mcp.service.js:ro
+
+  hermes:
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:latest}
+    restart: unless-stopped
+    # Stale `gateway.pid` on the bind mount → FileExistsError / « PID file race » ; nettoyage avant l’entrypoint officiel
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        rm -f /opt/data/gateway.pid /opt/data/.gateway-takeover.json 2>/dev/null || true
+        exec /opt/hermes/docker/entrypoint.sh gateway run --replace
+    init: true
+    shm_size: "1g"
+    ports:
+      - "${HERMES_GATEWAY_PORT:-8642}:8642"
+    volumes:
+      - ${HERMES_DATA_DIR:-./data/hermes}:/opt/data
+    environment:
+      # Serveur HTTP OpenAI-compatible (sinon `gateway run` démarre sans API sur le port)
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: "0.0.0.0"
+      # Port fixe dans le conteneur (publié vers l’hôte via HERMES_GATEWAY_PORT:8642)
+      API_SERVER_PORT: "8642"
+      API_SERVER_KEY: ${API_SERVER_KEY:-change-me-local-hermes-api}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      N8N_MCP_TOKEN: ${N8N_MCP_TOKEN:-}
+      HERMES_INFERENCE_PROVIDER: ${HERMES_INFERENCE_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      TZ: ${HERMES_TZ:-UTC}
+      # Messageries — voir .env.example (token @BotFather, ID numérique @userinfobot)
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USERS: ${TELEGRAM_ALLOWED_USERS:-}
+    depends_on:
+      - n8n
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import os,urllib.request; p=os.environ.get('API_SERVER_PORT','8642'); k=os.environ.get('API_SERVER_KEY') or '';
+          h={};
+          h.update({'Authorization':'Bearer '+k}) if k else None;
+          r=urllib.request.Request('http://127.0.0.1:'+p+'/health', headers=h);
+          urllib.request.urlopen(r, timeout=4).read(8)"
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 45s
+
+  hermes-dashboard:
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:latest}
+    restart: unless-stopped
+    # Sans --insecure, Hermes refuse 0.0.0.0 (dev local uniquement — pas d’exposition publique)
+    command: [dashboard, --host, 0.0.0.0, --insecure]
+    init: true
+    ports:
+      - "${HERMES_DASHBOARD_PORT:-9119}:9119"
+    volumes:
+      - ${HERMES_DATA_DIR:-./data/hermes}:/opt/data
+    environment:
+      GATEWAY_HEALTH_URL: http://hermes:8642
+      TZ: ${HERMES_TZ:-UTC}
+    depends_on:
+      hermes:
+        condition: service_healthy
+
+  # Chat web (UI type « Open WebUI ») — API OpenAI-compatible du gateway Hermes : /v1
+  # Doc : https://hermes-agent.nousresearch.com/docs/user-guide/messaging/open-webui
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    ports:
+      - "${OPEN_WEBUI_PORT:-3010}:8080"
+    volumes:
+      - open_webui_data:/app/backend/data
+    environment:
+      # Pas d’Ollama local : évite les erreurs host.docker.internal:11434 (LLM = Hermes / OpenAI-compatible)
+      ENABLE_OLLAMA_API: "false"
+      OPENAI_API_BASE_URL: http://hermes:8642/v1
+      OPENAI_API_KEY: ${API_SERVER_KEY:-change-me-local-hermes-api}
+    depends_on:
+      hermes:
+        condition: service_healthy
+
+volumes:
+  n8n_data:
+  open_webui_data:
