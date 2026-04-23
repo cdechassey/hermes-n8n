@@ -2,7 +2,12 @@
 # Doc: https://hermes-agent.nousresearch.com/docs/user-guide/configuration
 #
 # Outils MCP Hermes: préfixe mcp_<serveur>_<outil> (tirets → underscores)
-# Ex. serveurs datagouv, n8n_mcp
+# Ex. serveurs datagouv, n8n_mcp — chaque serveur définit aussi un toolset mcp-<nom> à activer ici.
+#
+# toolsets:
+#   - hermes-cli
+#   - mcp-datagouv
+#   - mcp-n8n_mcp
 
 model:
   default: "kimi-k2.5:cloud"

@@ -131,7 +131,7 @@ const createCreateWorkflowFromCodeTool = (user, workflowCreationService, urlServ
             }
             const { assignments: credentialAssignments, skippedHttpNodes } = await (0, credentials_auto_assign_1.autoPopulateNodeCredentials)(newWorkflow, user, nodeTypes, credentialsService, effectiveProjectId);
             const savedWorkflow = await workflowCreationService.createWorkflow(user, newWorkflow, {
-                projectId,
+                projectId: effectiveProjectId,
             });
             const noteParts = [];
             if (skippedHttpNodes.length) {

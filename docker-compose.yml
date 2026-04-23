@@ -1,6 +1,7 @@
 services:
   n8n:
-    image: n8nio/n8n:2.13.0
+    # Image neuve (stack sans données) — pas de bind-mount de patches ; aligner la version si tu réintroduis des surcharges JS
+    image: ${N8N_IMAGE:-n8nio/n8n:2.14.2}
     restart: unless-stopped
     ports:
       - "${N8N_PORT:-5678}:5678"
@@ -10,20 +11,13 @@ services:
       N8N_PORT: ${N8N_PORT:-5678}
       N8N_SECURE_COOKIE: ${N8N_SECURE_COOKIE:-false}
       WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
-      # Même défaut qu’avant le passage Hermes : le volume n8n_data mémorise la clé au 1er démarrage
+      # Doit rester fixe pour une instance donnée ; après reset volume, une nouvelle clé dans .env est recommandée
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-openclaw-local-dev-rotate-this-n8n-key-ok}
       N8N_USER_MANAGEMENT_DISABLED: ${N8N_USER_MANAGEMENT_DISABLED:-true}
-      # MCP : activer l’accès MCP par workflow dans l’éditeur ; sans ça → « workflow without permissions »
       TZ: ${HERMES_TZ:-UTC}
-      # Dev : après création via MCP `create_workflow_from_code`, publie comme le bouton UI (voir volumes ./docker/n8n/patches/2.13.0)
-      N8N_MCP_AUTO_PUBLISH_ON_CREATE: ${N8N_MCP_AUTO_PUBLISH_ON_CREATE:-true}
     volumes:
       - n8n_data:/home/node/.n8n
-      # Exports Git → `n8n import:workflow` (voir ./scripts/import-n8n-workflows.sh)
       - ./n8n/workflows:/import-workflows:ro
-      # Surcharges JS pour cette version d’image uniquement — auto-publish MCP (désactiver : retirer ces lignes ou passer N8N_MCP_AUTO_PUBLISH_ON_CREATE=false)
-      - ./docker/n8n/patches/2.13.0/create-workflow-from-code.tool.js:/usr/local/lib/node_modules/n8n/dist/modules/mcp/tools/workflow-builder/create-workflow-from-code.tool.js:ro
-      - ./docker/n8n/patches/2.13.0/mcp.service.js:/usr/local/lib/node_modules/n8n/dist/modules/mcp/mcp.service.js:ro
 
   hermes:
     image: ${HERMES_IMAGE:-nousresearch/hermes-agent:latest}
@@ -50,6 +44,9 @@ services:
       API_SERVER_KEY: ${API_SERVER_KEY:-change-me-local-hermes-api}
       OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
       N8N_MCP_TOKEN: ${N8N_MCP_TOKEN:-}
+      # API REST n8n (Settings → API) : en-tête X-N8N-API-KEY — depuis Hermes utiliser le service Docker, pas localhost
+      N8N_API_KEY: ${N8N_API_KEY:-}
+      N8N_API_URL: ${N8N_API_URL:-http://n8n:5678/api/v1}
       HERMES_INFERENCE_PROVIDER: ${HERMES_INFERENCE_PROVIDER:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
